@@ -1,0 +1,340 @@
+// The program stores clients in a `Vec<Client>` in `main`.
+// A menu loop reads user choices and calls helper functions.
+
+
+fn main() {
+	// Store all clients in a growable list (Vec) so we can add/remove/update entries.
+	let mut clients: Vec<Client> = Vec::new();
+
+    // Main interactive loop: print menu, read a choice, and dispatch.
+    loop {
+        println!("1. Add new client");
+	println!("2. Remove client");
+	println!("3. See client list");
+	println!("4. Change client information");
+	println!("5. Exit");
+
+		// Read the user's menu choice as a line and parse to an unsigned integer.
+		let mut choice = String::new();
+		std::io::stdin().read_line(&mut choice).expect("Failed to read line");
+		let choice: u32 = match choice.trim().parse() {
+			Ok(num) => num,
+			Err(_) => continue, // non-numeric input -> reprint menu
+		};
+
+		// Dispatch based on menu choice. Functions mutate `clients` as needed.
+		match choice {
+			1 => add_new_client(&mut clients),
+			2 => remove_client(&mut clients),
+			3 => see_client_list(&clients),
+			4 => change_client_information(&mut clients),
+			5 => break, // exit the program
+			_ => {
+				println!("Invalid choice, please try again.");
+				continue;
+			},
+		}
+	}
+}
+
+// Represents a single client and a small set of metadata about the sale/service.
+// Demonstrates Rusts various data types:
+// - `String` for text
+// - `Vec<String>` for a dynamic list of labels (an array/list-like structure)
+// - `f64` for numeric price
+// - `u64` for numeric phone (digits-only representation)
+// - tuple `(u32,u32,u32)` for a compact date (year,month,day)
+// - `bool` to track if the client has paid
+#[derive(Debug, Clone)]
+struct Client {
+	name: String,
+	address: String, 
+	service: String,
+	labels: Vec<String>,
+	price: f64,                     // numeric price (f64)
+	phone_number: (u32, u32, u32),           // phone number(913-555-1234)
+	date_of_service: (u32, u32, u32), // (year, month, day)
+	paid: bool,                     // paid status (bool)
+}
+// Read a date from stdin with validation rules: month <= 12, day <= 35.
+// Returns Some((y,m,d)) for a provided date or None if the user entered blank input.
+fn read_valid_date(prompt: &str, allow_blank: bool) -> Option<(u32, u32, u32)> {
+	loop {
+		let mut date = String::new();
+		println!("{}", prompt);
+		std::io::stdin().read_line(&mut date).expect("Failed to read line");
+		let date = date.trim();
+		if date.is_empty() {
+			if allow_blank {
+				return None;
+			} else {
+				println!("Date cannot be blank. Please enter YYYY-MM-DD or leave blank if optional.");
+				continue;
+			}
+		}
+
+		let parts: Vec<&str> = date.split('-').collect();
+		if parts.len() != 3 {
+			println!("Invalid format. Use YYYY-MM-DD.");
+			continue;
+		}
+		let y = parts[0].parse::<u32>().unwrap_or(0);
+		let m = parts[1].parse::<u32>().unwrap_or(0);
+		let d = parts[2].parse::<u32>().unwrap_or(0);
+
+		if m == 0 || m > 12 {
+			println!("Invalid month. Please enter a month between 1 and 12.");
+			continue;
+		}
+		if d == 0 || d > 35 {
+			println!("Invalid day. Please enter a day between 1 and 35.");
+			continue;
+		}
+
+		if m == 0 || m > 12 || d == 0 || d > 35 {
+			println!("Invalid day and month. Please enter a valid day and month.");
+			continue;
+		}
+
+		return Some((y, m, d));
+	}
+}
+
+fn add_new_client(clients: &mut Vec<Client>) {
+	// Read client name from stdin. We trim whitespace and convert to owned String.
+	let mut name = String::new();
+	println!("Enter client name:");
+	std::io::stdin().read_line(&mut name).expect("Failed to read line");
+	let name = name.trim().to_string();
+
+	// Read client address.
+	let mut address = String::new();
+	println!("Enter client address:");
+	std::io::stdin().read_line(&mut address).expect("Failed to read line");
+	let address = address.trim().to_string();
+
+	// Read a short description of the service provided.
+	let mut service  = String::new();
+	println!("Enter clients service:");
+	std::io::stdin().read_line(&mut service).expect("Failed to read line");
+	let service = service.trim().to_string();
+
+	// Parse a floating point price. If parsing fails we default to 0.0.
+	let mut price = String::new();
+	println!("Enter price (ex. 49.99):");
+	std::io::stdin().read_line(&mut price).expect("Failed to read line");
+	let price: f64 = price.trim().parse::<f64>().unwrap_or(0.0);
+
+	// Read phone number, strip non-digit characters, and store as u64 digits-only.
+	let mut phone = String::new();
+	println!("Enter phone number (111-111-1111):");
+	std::io::stdin().read_line(&mut phone).expect("Failed to read line");
+	let phone = phone.trim();
+	let mut phone_number: (u32, u32, u32) = (0, 0, 0);
+	if !phone.is_empty() {
+		let parts: Vec<&str> = phone.split('-').collect();
+		if parts.len() == 3 {
+			let a = parts[0].parse::<u32>().unwrap_or(0);
+			let b = parts[1].parse::<u32>().unwrap_or(0);
+			let e = parts[2].parse::<u32>().unwrap_or(0);
+			phone_number = (a, b, e);
+		}
+	}
+
+	// Read and validate date of service. Allow blank to keep it as (0,0,0).
+	let date_of_service: (u32, u32, u32) = match read_valid_date("Enter date of service (YYYY-MM-DD):", true) {
+		Some((y, m, d)) => (y, m, d),
+		None => (0, 0, 0),
+	};
+
+	// Read a yes/no flag for whether the client paid. Convert to bool.
+	let mut paid = String::new();
+	println!("Is the service paid? (y/n):");
+	std::io::stdin().read_line(&mut paid).expect("Failed to read line");
+	let paid = matches!(paid.trim().chars().next(), Some('y') | Some('Y'));
+
+	// Read optional labels/tags as a comma-separated list and store in a Vec<String>.
+	let mut labels_input = String::new();
+	println!("Enter labels (comma-separated) (optional):");
+	std::io::stdin().read_line(&mut labels_input).expect("Failed to read line");
+	let labels: Vec<String> = labels_input
+		.trim()
+		.split(',')
+		.map(|s| s.trim().to_string())
+		.filter(|s| !s.is_empty())
+		.collect();
+
+	let client = Client { name, address, service, labels, price, phone_number, date_of_service, paid };
+    clients.push(client);
+    println!("Client added successfully. Total clients: {}", clients.len());
+}
+
+fn remove_client(_clients: &mut Vec<Client>) {
+	// Remove a client selected by its displayed index.
+	// Accept a 1-based number from the user and convert to 0-based index.
+	// The function prints the removed client's details.
+	let clients = _clients;
+	if clients.is_empty() {
+		println!("No clients available to remove.");
+		return;
+	}
+
+	// Show a compact view of available clients for selection.
+	for (i, c) in clients.iter().enumerate() {
+		println!("{}. {} - {} - {}", i + 1, c.name, c.address, c.service);
+	}
+
+	// Read selection and validate range.
+	println!("Enter the number of the client to remove:");
+	let mut input = String::new();
+	std::io::stdin().read_line(&mut input).expect("Failed to read line");
+	let idx: usize = match input.trim().parse::<usize>() {
+		Ok(n) if n >= 1 && n <= clients.len() => n - 1,
+		_ => {
+			println!("Invalid selection. No client removed.");
+			return;
+		}
+	};
+
+	// Remove and print the full client information for confirmation.
+	let removed = clients.remove(idx);
+	let (y, m, d) = removed.date_of_service;
+	let (a, b, c) = removed.phone_number;
+	let labels = if removed.labels.is_empty() { "-".to_string() } else { removed.labels.join(", ") };
+	println!("Removed client: {} - {} - {} - labels:[{}] - ${:.2} - {:03}-{:03}-{:04} - {:04}-{:02}-{:02} - paid:{}",
+		removed.name, removed.address, removed.service, labels, removed.price, a, b, c, y, m, d, removed.paid);
+}
+
+fn see_client_list(clients: &Vec<Client>) {
+	// Print a full list of clients with their stored fields.
+	if clients.is_empty() {
+		println!("No clients available.");
+		return;
+	}
+
+	for (i, c) in clients.iter().enumerate() {
+		let (a, b, e) = c.phone_number;
+		let (y, m, d) = c.date_of_service;
+		let labels = if c.labels.is_empty() { "-".to_string() } else { c.labels.join(", ") };
+		// Format price to two decimal places and show the tuple date in YYYY-MM-DD format.
+		println!("{}. {} - {} - {} - ${:.2} - {:03}-{:03}-{:04} - {:04}-{:02}-{:02} - paid:{} - labels:[{}],",
+			i + 1,
+			c.name,
+			c.address,
+			c.service,
+			c.price,
+			a, b, e,
+			y, m, d,
+			c.paid,
+			labels);
+	}
+}
+
+fn change_client_information(_clients: &mut Vec<Client>) {
+	// Change information for a selected client
+	//Prompt user to select a client by index
+	let clients = _clients;
+	if clients.is_empty() {
+		println!("No clients available to change.");
+		return;
+	}
+
+	for (i, c) in clients.iter().enumerate() {
+		let (a, b, e) = c.phone_number;
+		let (y, m, d) = c.date_of_service;
+		let labels = if c.labels.is_empty() { "-".to_string() } else { c.labels.join(", ") };
+		// Format price to two decimal places and show the tuple date in YYYY-MM-DD format.
+		println!("{}. {} - {} - {} - ${:.2} - {:03}-{:03}-{:04} - {:04}-{:02}-{:02} - paid:{} - labels:[{}],",
+			i + 1,
+			c.name,
+			c.address,
+			c.service,
+			c.price,
+			a, b, e,
+			y, m, d,
+			c.paid,
+			labels);
+	}
+	// Read selection and validate range.
+	println!("Enter the number of the client to change:");
+	let mut input = String::new();
+	std::io::stdin().read_line(&mut input).expect("Failed to read line");
+	let idx: usize = match input.trim().parse::<usize>() {
+		Ok(n) if n >= 1 && n <= clients.len() => n - 1,
+		_ => {
+			println!("Invalid selection. No changes made.");
+			return;
+		}
+	};
+
+	// Prompt for new values; blank keeps current
+	println!("Enter new name (leave blank to keep current):");
+	let mut name = String::new();
+	std::io::stdin().read_line(&mut name).expect("Failed to read line");
+	let _name = name.trim();
+
+	println!("Enter new address (leave blank to keep current):");
+	let mut address = String::new();
+	std::io::stdin().read_line(&mut address).expect("Failed to read line");
+	let _address = address.trim();
+
+	println!("Enter new service (leave blank to keep current):");
+	let mut service = String::new();
+	std::io::stdin().read_line(&mut service).expect("Failed to read line");
+	let _service = service.trim();
+
+	println!("Enter new price (leave blank to keep current):");
+	let mut price = String::new();
+	std::io::stdin().read_line(&mut price).expect("Failed to read line");
+	let price = price.trim();
+
+	println!("Enter new phone number (leave blank to keep current):");
+	let mut phonenumber = String::new();
+	std::io::stdin().read_line(&mut phonenumber).expect("Failed to read line");
+	let phonenumber = phonenumber.trim();
+
+	let date_input = read_valid_date("Enter new date of service (YYYY-MM-DD) (leave blank to keep current):", true);
+
+	println!("Enter new labels (comma-separated) (leave blank to keep current):");
+	let mut labels_input = String::new();
+	std::io::stdin().read_line(&mut labels_input).expect("Failed to read line");
+	let labels_input = labels_input.trim();
+
+	println!("Is the service paid? (y/n) (leave blank to keep current):");
+	let mut paid_input = String::new();
+	std::io::stdin().read_line(&mut paid_input).expect("Failed to read line");
+	let paid_input = paid_input.trim();
+	
+	if !price.is_empty() {
+		if let Ok(p) = price.parse::<f64>() { clients[idx].price = p; }
+	}
+	if !phonenumber.is_empty() {
+		let parts: Vec<&str> = phonenumber.split('-').collect();
+		if parts.len() == 3 {
+			let a = parts[0].parse::<u32>().unwrap_or(clients[idx].phone_number.0);
+			let b = parts[1].parse::<u32>().unwrap_or(clients[idx].phone_number.1);
+			let e = parts[2].parse::<u32>().unwrap_or(clients[idx].phone_number.2);
+			clients[idx].phone_number = (a, b, e);
+		}
+	}
+	if let Some((y, m, d)) = date_input {
+		clients[idx].date_of_service = (y, m, d);
+	}
+	if !paid_input.is_empty() {
+		clients[idx].paid = matches!(paid_input.chars().next(), Some('y') | Some('Y'));
+	}
+
+	if !labels_input.is_empty() {
+		let new_labels: Vec<String> = labels_input
+			.split(',')
+			.map(|s| s.trim().to_string())
+			.filter(|s| !s.is_empty())
+			.collect();
+		clients[idx].labels = new_labels;
+	}
+
+	println!("Client updated: {} - {} - {} - ${:.2} - {:03}-{:03}-{:04} - {:04}-{:02}-{:02} - paid:{}",
+		clients[idx].name, clients[idx].address, clients[idx].service, clients[idx].price, clients[idx].phone_number.0, clients[idx].phone_number.1, clients[idx].phone_number.2,
+		clients[idx].date_of_service.0, clients[idx].date_of_service.1, clients[idx].date_of_service.2, clients[idx].paid);
+
+	}
